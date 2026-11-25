@@ -41,27 +41,31 @@ import Data.Array.Accelerate.LLVM.Native.Operation
 import Prelude                                                      as P
 
 fftMany :: Mode -> NumericR e -> ForeignAcc (Array DIM2 (Vec2 e) -> Array DIM2 (Vec2 e))
-fftMany mode eR = case eR of
-  NumericRfloat32 -> mkForeignFft mode dim2 eR kernelManyFloat
-  NumericRfloat64 -> mkForeignFft mode dim2 eR kernelManyDouble
+fftMany mode eR = mkForeignFft "many" mode dim2 eR $
+  case eR of
+    NumericRfloat32 -> kernelManyFloat
+    NumericRfloat64 -> kernelManyDouble
 
 fft1D :: Mode -> NumericR e -> ForeignAcc (Array DIM1 (Vec2 e) -> Array DIM1 (Vec2 e))
-fft1D mode eR = case eR of
-  NumericRfloat32 -> mkForeignFft mode dim1 eR kernelDim1Float
-  NumericRfloat64 -> mkForeignFft mode dim1 eR kernelDim1Double
+fft1D mode eR = mkForeignFft "dim1" mode dim1 eR $
+  case eR of
+    NumericRfloat32 -> kernelDim1Float
+    NumericRfloat64 -> kernelDim1Double
 
 fft2D :: Mode -> NumericR e -> ForeignAcc (Array DIM2 (Vec2 e) -> Array DIM2 (Vec2 e))
-fft2D mode eR = case eR of
-  NumericRfloat32 -> mkForeignFft mode dim2 eR kernelDim2Float
-  NumericRfloat64 -> mkForeignFft mode dim2 eR kernelDim2Double
+fft2D mode eR = mkForeignFft "dim2" mode dim2 eR $
+  case eR of
+    NumericRfloat32 -> kernelDim2Float
+    NumericRfloat64 -> kernelDim2Double
 
 fft3D :: Mode -> NumericR e -> ForeignAcc (Array DIM3 (Vec2 e) -> Array DIM3 (Vec2 e))
-fft3D mode eR = case eR of
-  NumericRfloat32 -> mkForeignFft mode dim3 eR kernelDim3Float
-  NumericRfloat64 -> mkForeignFft mode dim3 eR kernelDim3Double
+fft3D mode eR = mkForeignFft "dim3" mode dim3 eR $
+  case eR of
+    NumericRfloat32 -> kernelDim3Float
+    NumericRfloat64 -> kernelDim3Double
 
-mkForeignFft :: forall sh e. Mode -> ShapeR sh -> NumericR e -> Kernel sh e -> ForeignAcc (Array sh (Vec2 e) -> Array sh (Vec2 e))
-mkForeignFft mode shr eR kernel =
+mkForeignFft :: forall sh e. String -> Mode -> ShapeR sh -> NumericR e -> Kernel sh e -> ForeignAcc (Array sh (Vec2 e) -> Array sh (Vec2 e))
+mkForeignFft dimName mode shr eR kernel =
   ForeignAcc name $ foreignCallMaplikeWithConst
     -- Sign
     (TupRsingle scalarTypeInt) (signOfMode mode)
@@ -70,7 +74,7 @@ mkForeignFft mode shr eR kernel =
     -- Operation we want to call
     NonFusibleR $ NForeign name True kernelMem kernel
   where
-    name = "fft_dim" ++ show (rank shr) ++ "_" ++ nameNum
+    name = "fft_" ++ dimName ++ "_" ++ nameNum
     nameNum = case eR of
       NumericRfloat32 -> "float"
       NumericRfloat64 -> "double"

@@ -92,18 +92,17 @@ library
     build-depends:
         accelerate-llvm         >= 1.3
       , accelerate-llvm-ptx     >= 1.3
-      , containers              >= 0.5
-      , hashable                >= 1.0
-      , unordered-containers    >= 0.2
       , cuda                    >= 0.5
-      , cufft                   >= 0.9
-      , file-embed              >= 0.0.10
-      , mtl                     >= 2.2
+
+    pkgconfig-depends:
+      cufft-13.5
+      -- TODO: Make this variable instead of setting a specific CUDA version here.
+
+    c-sources:
+      cbits/ptx.c
 
     other-modules:
       Data.Array.Accelerate.Math.FFT.LLVM.PTX
-      Data.Array.Accelerate.Math.FFT.LLVM.PTX.Base
-      Data.Array.Accelerate.Math.FFT.LLVM.PTX.Plans
 
   -- Don't add the extensions list here. Instead, place individual LANGUAGE
   -- pragmas in the files that require a specific extension. This means the
@@ -156,6 +155,7 @@ test-suite test-llvm-ptx
   build-depends:
         base                    >= 4.9  && < 5
       , accelerate
+      , accelerate:nofib
       , accelerate-fft
       , accelerate-llvm-ptx
       , hedgehog                >= 0.5
