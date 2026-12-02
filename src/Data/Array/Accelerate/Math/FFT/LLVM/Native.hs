@@ -2,6 +2,7 @@
 {-# LANGUAGE OverloadedStrings   #-}
 {-# LANGUAGE PatternGuards       #-}
 {-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE TemplateHaskell     #-}
 {-# LANGUAGE TypeApplications    #-}
 {-# LANGUAGE TypeFamilies        #-}
 {-# LANGUAGE TypeOperators       #-}
@@ -26,6 +27,7 @@ module Data.Array.Accelerate.Math.FFT.LLVM.Native (
 
 import Data.Array.Accelerate.Math.FFT.Mode
 import Data.Array.Accelerate.Math.FFT.Type
+import Data.Array.Accelerate.Math.FFT.LLVM.Native.Kernels
 
 import Data.Array.Accelerate.AST.Operation
 import Data.Array.Accelerate.Representation.Array
@@ -34,6 +36,7 @@ import Data.Array.Accelerate.Representation.Type
 import Data.Array.Accelerate.Type
 
 import Data.Primitive.Vec
+import Language.Haskell.TH                                          ( CodeQ )
 
 import Data.Array.Accelerate.LLVM.Native.Foreign
 import Data.Array.Accelerate.LLVM.Native.Operation
@@ -41,38 +44,34 @@ import Data.Array.Accelerate.LLVM.Native.Operation
 import Prelude                                                      as P
 
 fftMany :: Mode -> NumericR e -> ForeignAcc (Array DIM2 (Vec2 e) -> Array DIM2 (Vec2 e))
-fftMany mode eR = mkForeignFft "many" mode dim2 eR $
-  case eR of
-    NumericRfloat32 -> kernelManyFloat
-    NumericRfloat64 -> kernelManyDouble
+fftMany mode eR = case eR of
+  NumericRfloat32 -> mkForeignFft "many" mode dim2 eR kernelManyFloat  [|| kernelManyFloat ||]
+  NumericRfloat64 -> mkForeignFft "many" mode dim2 eR kernelManyDouble [|| kernelManyDouble ||]
 
 fft1D :: Mode -> NumericR e -> ForeignAcc (Array DIM1 (Vec2 e) -> Array DIM1 (Vec2 e))
-fft1D mode eR = mkForeignFft "dim1" mode dim1 eR $
-  case eR of
-    NumericRfloat32 -> kernelDim1Float
-    NumericRfloat64 -> kernelDim1Double
+fft1D mode eR = case eR of
+  NumericRfloat32 -> mkForeignFft "dim1" mode dim1 eR kernelDim1Float  [|| kernelDim1Float ||]
+  NumericRfloat64 -> mkForeignFft "dim1" mode dim1 eR kernelDim1Double [|| kernelDim1Double ||]
 
 fft2D :: Mode -> NumericR e -> ForeignAcc (Array DIM2 (Vec2 e) -> Array DIM2 (Vec2 e))
-fft2D mode eR = mkForeignFft "dim2" mode dim2 eR $
-  case eR of
-    NumericRfloat32 -> kernelDim2Float
-    NumericRfloat64 -> kernelDim2Double
+fft2D mode eR = case eR of
+  NumericRfloat32 -> mkForeignFft "dim2" mode dim2 eR kernelDim2Float  [|| kernelDim2Float ||]
+  NumericRfloat64 -> mkForeignFft "dim2" mode dim2 eR kernelDim2Double [|| kernelDim2Double ||]
 
 fft3D :: Mode -> NumericR e -> ForeignAcc (Array DIM3 (Vec2 e) -> Array DIM3 (Vec2 e))
-fft3D mode eR = mkForeignFft "dim3" mode dim3 eR $
-  case eR of
-    NumericRfloat32 -> kernelDim3Float
-    NumericRfloat64 -> kernelDim3Double
+fft3D mode eR = case eR of
+  NumericRfloat32 -> mkForeignFft "dim3" mode dim3 eR kernelDim3Float  [|| kernelDim3Float ||]
+  NumericRfloat64 -> mkForeignFft "dim3" mode dim3 eR kernelDim3Double [|| kernelDim3Double ||]
 
-mkForeignFft :: forall sh e. String -> Mode -> ShapeR sh -> NumericR e -> Kernel sh e -> ForeignAcc (Array sh (Vec2 e) -> Array sh (Vec2 e))
-mkForeignFft dimName mode shr eR kernel =
+mkForeignFft :: forall sh e. String -> Mode -> ShapeR sh -> NumericR e -> Kernel sh e -> CodeQ (Kernel sh e) -> ForeignAcc (Array sh (Vec2 e) -> Array sh (Vec2 e))
+mkForeignFft dimName mode shr eR kernel kernelQ =
   ForeignAcc name $ foreignCallMaplikeWithConst
     -- Sign
     (TupRsingle scalarTypeInt) (signOfMode mode)
     -- Types of input and output arrays
     shr (TupRsingle tp) (TupRsingle tp)
     -- Operation we want to call
-    NonFusibleR $ NForeign name True kernelMem kernel
+    NonFusibleR $ NForeign name True kernelMem kernel kernelQ
   where
     name = "fft_" ++ dimName ++ "_" ++ nameNum
     nameNum = case eR of
@@ -87,13 +86,3 @@ mkForeignFft dimName mode shr eR kernel =
     -- Size of kernel memory. In kernel memory, we store a fftw_plan.
     -- This is an opaque pointer, thus 8 bytes on 64-bit systems
     kernelMem = 8
-
-type Kernel sh e = ForeignAfun (Var' Int -> In sh (Vec2 e) -> Out sh (Vec2 e) -> ())
-foreign import ccall unsafe "&accelerate_fft_dim1_double" kernelDim1Double :: Kernel DIM1 Double
-foreign import ccall unsafe "&accelerate_fft_dim1_float"  kernelDim1Float  :: Kernel DIM1 Float
-foreign import ccall unsafe "&accelerate_fft_dim2_double" kernelDim2Double :: Kernel DIM2 Double
-foreign import ccall unsafe "&accelerate_fft_dim2_float"  kernelDim2Float  :: Kernel DIM2 Float
-foreign import ccall unsafe "&accelerate_fft_dim3_double" kernelDim3Double :: Kernel DIM3 Double
-foreign import ccall unsafe "&accelerate_fft_dim3_float"  kernelDim3Float  :: Kernel DIM3 Float
-foreign import ccall unsafe "&accelerate_fft_many_double" kernelManyDouble :: Kernel DIM2 Double
-foreign import ccall unsafe "&accelerate_fft_many_float"  kernelManyFloat  :: Kernel DIM2 Float

@@ -70,6 +70,7 @@ library
     build-depends:
         accelerate-llvm         >= 1.3
       , accelerate-llvm-native  >= 1.3
+      , template-haskell        >= 2.19.0.0 && < 2.25
 
     pkgconfig-depends:
         fftw3f >=3.3.9 && <4
@@ -86,6 +87,7 @@ library
 
     other-modules:
       Data.Array.Accelerate.Math.FFT.LLVM.Native
+      Data.Array.Accelerate.Math.FFT.LLVM.Native.Kernels
 
   if flag(llvm-ptx)
     cpp-options:        -DACCELERATE_LLVM_PTX_BACKEND
